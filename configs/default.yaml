@@ -1,0 +1,23 @@
+data_paths:
+  landmarks: "data/raw/Individual_Landmark_and_Historic_District_Building_Database_20250918.csv"
+  pluto: "data/raw/nyc_mappluto_25v2_1_shp/nyc_mappluto_25v2_1_shp/MapPLUTO.shp"
+  streets: "data/raw/Centerline_20250919/geo_export_fe3701f9-f195-4fe9-af68-a9c79b1c8cda.shp"
+filters:
+  min_floors: 3
+  interesting_types: ["church", "mansion", "theater", "embassy", "museum", "library", "bank", "hotel", "skyscraper", "tower", "cathedral", "synagogue", "office"]
+  significant_styles: ["art deco", "beaux", "gothic", "international", "moderne", "neoclassical", "classical", "renaissance", "chicago style"]
+  max_year: 2025
+weights:
+  visual_impact: 0.35
+  contextual_surprise: 0.25
+  architectural_merit: 0.20
+  accessibility: 0.15
+  storytelling: 0.05
+ml:
+  model_type: "xgboost"
+  n_estimators: 200
+  contamination: 0.05
+  dbscan_eps: 0.01
+output:
+  n_buildings: 500
+  file: "data/processed/walk_optimized_landmarks.csv"
