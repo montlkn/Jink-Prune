@@ -1,65 +1,106 @@
 import logging
+import os
 import pandas as pd
 import geopandas as gpd
 import matplotlib.pyplot as plt
-from sklearn.metrics import ndcg_score
-import numpy as np
-from typing import Dict  # Added import
+from typing import Dict
+from sklearn.preprocessing import QuantileTransformer  # Add to imports
 
 logger = logging.getLogger(__name__)
 
-def validate_scores(gdf: gpd.GeoDataFrame) -> Dict[str, float]:
-    """Compute validation metrics for score distribution and diversity."""
-    metrics = {}
-    metrics['score_std'] = gdf['final_score'].std()
-    metrics['score_mean'] = gdf['final_score'].mean()
-    metrics['top_1_percentile'] = gdf['final_score'].quantile(0.99)
+def check_icon_recall(gdf: gpd.GeoDataFrame, selected: gpd.GeoDataFrame) -> tuple:
+    """Check recall of iconic landmarks."""
+    iconic_list = [
+        'Empire State Building', 'Chrysler Building', 'Woolworth Building', 'Flatiron Building',
+        'Guggenheim Museum', 'Rockefeller Center', 'Statue of Liberty', 'Brooklyn Bridge',
+        'Grand Central Terminal', 'One World Trade Center', "St. Patrick's Cathedral",
+        'Seagram Building', 'Museum of Modern Art', 'Whitney Museum', 'Hearst Tower',
+        'TWA Terminal', 'New York City Hall', 'Trinity Church', 'New York Public Library',
+        'Summit One Vanderbilt', 'General Electric Building'
+    ]
     
-    # Spatial diversity (avg pairwise distance)
-    coords = np.column_stack((gdf.geometry.centroid.x, gdf.geometry.centroid.y))
-    from sklearn.metrics.pairwise import euclidean_distances
-    distances = euclidean_distances(coords, coords)
-    metrics['avg_pairwise_distance'] = distances[np.triu_indices(len(coords), k=1)].mean()
+    all_names_lower = gdf['build_nme'].astype(str).str.lower()
+    all_addrs_lower = gdf['des_addres'].astype(str).str.lower()
+    selected_names_lower = selected['build_nme'].astype(str).str.lower()
+    selected_addrs_lower = selected['des_addres'].astype(str).str.lower()
+    iconic_list_lower = [name.lower() for name in iconic_list]
     
-    # Icon recall (check for famous buildings)
-    famous = ['empire state', 'chrysler', 'woolworth', 'flatiron']
-    matches = gdf[gdf['des_addres'].str.lower().str.contains('|'.join(famous), na=False)]
-    metrics['icon_recall'] = len(matches) / len(famous)
+    selected_icons_count = (
+        selected_names_lower.str.contains('|'.join(iconic_list_lower), na=False) |
+        selected_addrs_lower.str.contains('|'.join(iconic_list_lower), na=False)
+    ).sum()
+    total_icons_count = (
+        all_names_lower.str.contains('|'.join(iconic_list_lower), na=False) |
+        all_addrs_lower.str.contains('|'.join(iconic_list_lower), na=False)
+    ).sum()
     
-    return metrics
+    recall = selected_icons_count / total_icons_count if total_icons_count > 0 else 0.0
+    
+    missing = []
+    for name in iconic_list:
+        if not (
+            all_names_lower.str.contains(name.lower(), na=False).any() or
+            all_addrs_lower.str.contains(name.lower(), na=False).any()
+        ):
+            missing.append(name)
 
-def plot_validations(gdf: gpd.GeoDataFrame, output_dir: str):
-    """Generate validation plots."""
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+    logger.info(f"Icon recall: {recall:.2f} ({selected_icons_count}/{total_icons_count})")
+    if missing:
+        logger.warning(f"Missing icons in dataset: {missing}")
+    return recall, selected_icons_count, total_icons_count
+
+def main_validate(gdf: gpd.GeoDataFrame, selected: gpd.GeoDataFrame, config: Dict) -> Dict:
+    """Main validation pipeline."""
+    score_std = selected['final_score'].std()
+    top_10 = selected.nlargest(10, 'final_score')
+    top_10_spread = top_10['final_score'].max() - top_10['final_score'].min()
+    logger.info(f"Score std: {score_std:.2f}, Top-10 spread: {top_10_spread:.2f}")
     
-    ax1.hist(gdf['final_score'], bins=50, alpha=0.7, color='skyblue')
-    ax1.axvline(gdf['final_score'].quantile(0.99), color='red', linestyle='--', label='99th Percentile')
-    ax1.set_title('Score Distribution')
-    ax1.legend()
-    
-    ax2.scatter(gdf['build_year'], gdf['final_score'], alpha=0.6, s=20)
-    ax2.set_title('Year vs Score')
-    ax2.set_xlabel('Construction Year')
-    ax2.set_ylabel('Final Score')
-    
-    plt.tight_layout()
-    plt.savefig(f"{output_dir}/validation_plots.png", dpi=300)
+    recall, selected_icons, total_icons = check_icon_recall(gdf, selected)
+   
+    # Transform scores for even distribution (quantile for uniform spread)
+    qt = QuantileTransformer(output_distribution='normal')  # Or 'uniform' for flat
+    selected['transformed_score'] = qt.fit_transform(selected[['final_score']]) * 100  # Scale to 0-100
+   
+    # --- START: FIX ---
+    # Define the output directory and ensure it exists
+    output_dir = 'data/processed'
+    os.makedirs(output_dir, exist_ok=True) 
+
+    # Plotting score distribution
+    plt.figure(figsize=(12, 8))
+    selected['final_score'].hist(bins=30, alpha=0.7, label='Final Score')
+    plt.title('Distribution of Final Scores')
+    plt.xlabel('Score')
+    plt.ylabel('Count')
+    plt.legend()
+    plt.savefig(os.path.join(output_dir, 'score_distribution.png')) # Use savefig
     plt.close()
-
-def main_validator(gdf: gpd.GeoDataFrame, config: Dict):
-    """Validate and report on selected buildings."""
-    metrics = validate_scores(gdf)
-    logger.info("Validation Metrics:")
-    for k, v in metrics.items():
-        logger.info(f"  {k}: {v:.2f}")
     
-    if metrics['score_std'] < 8:
-        logger.warning("Low score standard deviation; may lack differentiation.")
+    # Plotting Age vs. Score
+    plt.figure(figsize=(12, 8))
+    plt.scatter(selected['build_year'], selected['final_score'], alpha=0.5)
+    plt.title('Age vs. Final Score')
+    plt.xlabel('Build Year')
+    plt.ylabel('Final Score')
+    plt.savefig(os.path.join(output_dir, 'age_vs_score.png')) # Use savefig
+    plt.close()
     
-    plot_validations(gdf, config['output']['file'].rsplit('/', 1)[0])
+    # Plotting Height vs. Score
+    if 'NumFloors' in selected.columns:
+        plt.figure(figsize=(12, 8))
+        plt.scatter(selected['NumFloors'], selected['final_score'], alpha=0.5)
+        plt.title('Height vs. Final Score')
+        plt.xlabel('NumFloors')
+        plt.ylabel('Final Score')
+        plt.savefig(os.path.join(output_dir, 'height_vs_score.png')) # Use savefig
+        plt.close()
+    # --- END: FIX ---
     
-    # Print top 10 for manual inspection
-    logger.info("\nTop 10 Buildings:")
-    for i, row in gdf.head(10).iterrows():
-        name = row.get('build_nme', row['des_addres'])
-        logger.info(f"{i+1}. {name} (Score: {row['final_score']:.1f}, Year: {row['build_year']:.0f})")
+    return {
+        'score_std': score_std,
+        'top_10_spread': top_10_spread,
+        'icon_recall': recall,
+        'selected_icons': selected_icons,
+        'total_icons': total_icons
+    }

@@ -8,16 +8,17 @@ filters:
   significant_styles: ["art deco", "beaux", "gothic", "international", "moderne", "neoclassical", "classical", "renaissance", "chicago style"]
   max_year: 2025
 weights:
-  visual_impact: 0.35
-  contextual_surprise: 0.25
+  visual_impact: 0.30
+  contextual_surprise: 0.30
   architectural_merit: 0.20
-  accessibility: 0.15
-  storytelling: 0.05
+  accessibility: 0.10
+  storytelling: 0.10
 ml:
   model_type: "xgboost"
-  n_estimators: 200
+  label_proxy: 'significance_label'
+  n_estimators: 100
   contamination: 0.05
-  dbscan_eps: 0.01
+  dbscan_eps: 1000
 output:
-  n_buildings: 500
+  n_buildings: 3800
   file: "data/processed/walk_optimized_landmarks.csv"
