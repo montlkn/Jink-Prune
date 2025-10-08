@@ -3,6 +3,7 @@ import logging
 import sys
 import os
 import pandas as pd
+from tqdm import tqdm
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '.')))
 from config import load_config
 from data_loader import main_loader
@@ -12,9 +13,36 @@ from ml_model import main_ml_model, find_famous_empire_state, get_empire_state_m
 from selector import main_selector
 from validator import main_validate
 import geopandas as gpd
-from integrate_pedestrians import integrate_pedestrians  # New import
+from integrate_pedestrians import integrate_pedestrians
 
 logger = logging.getLogger(__name__)
+
+def debug_jefferson_market(gdf, step_name):
+    """Debug function to track Jefferson Market Library/Courthouse through pipeline."""
+    jefferson_check = gdf[gdf['build_nme'].str.contains('Jefferson', case=False, na=False)]
+    if len(jefferson_check) > 0:
+        jefferson = jefferson_check.iloc[0]
+        print(f"\n=== JEFFERSON MARKET DEBUG - {step_name.upper()} ===")
+        print(f"  Building name: {jefferson['build_nme']}")
+        print(f"  Address: {jefferson['des_addres']}")
+        print(f"  Year: {jefferson.get('build_year', 'N/A')}")
+        print(f"  Style: {jefferson.get('style_prim', 'N/A')}")
+        print(f"  Floors: {jefferson.get('NumFloors', 'N/A')}")
+        print(f"  Popularity: {jefferson.get('popularity', 'N/A')}")
+        print(f"  Significance label: {jefferson.get('significance_label', 'N/A')}")
+        print(f"  Material rarity: {jefferson.get('material_rarity', 'N/A')}")
+        print(f"  Architect score: {jefferson.get('architect_score', 'N/A')}")
+        print(f"  Contextual surprise: {jefferson.get('contextual_surprise', 'N/A')}")
+        print(f"  Rule score: {jefferson.get('rule_score', 'N/A')}")
+        print(f"  ML score: {jefferson.get('ml_score', 'N/A')}")
+        print(f"  Final score: {jefferson.get('final_score', 'N/A')}")
+        
+        if 'final_score' in jefferson and pd.notna(jefferson['final_score']):
+            jefferson_rank = (gdf['final_score'] > jefferson['final_score']).sum() + 1
+            print(f"  Rank: {jefferson_rank} out of {len(gdf)}")
+    else:
+        print(f"\n=== JEFFERSON MARKET DEBUG - {step_name.upper()} ===")
+        print("  ❌ Jefferson Market NOT FOUND!")
 
 def main():
     parser = argparse.ArgumentParser(description="Jink Landmark Pruner")
@@ -27,18 +55,22 @@ def main():
     pluto_path = os.path.abspath(config['data_paths'].get('pluto')) if config['data_paths'].get('pluto') else None
     streets_path = os.path.abspath(config['data_paths'].get('streets')) if config['data_paths'].get('streets') else None
     
-    # Load and preprocess with full data
-    gdf = main_loader(
-        config,
-        landmarks_path,
-        pluto_path,
-        streets_path,
-    )
+    main_steps = ['Loading Data', 'Integrating Pedestrians', 'Feature Engineering', 'Rule Scoring', 'ML Scoring', 'Selection', 'Validation', 'Saving']
+    main_progress = tqdm(main_steps, desc="Pipeline Progress", unit="step")
     
-    # Integrate pedestrian traffic data
-    gdf = integrate_pedestrians(gdf, api_token=None)  # Use None or your API token
+    # Step 1: Load and preprocess
+    main_progress.set_description("Loading landmark data...")
+    gdf = main_loader(config, landmarks_path, pluto_path, streets_path)
+    debug_jefferson_market(gdf, "After Data Loading")
+    main_progress.update(1)
     
-    # Check for the real Empire State Building FIRST
+    # Step 2: Integrate pedestrian data
+    main_progress.set_description("Integrating pedestrian data...")
+    gdf = integrate_pedestrians(gdf, config, api_token=None)
+    debug_jefferson_market(gdf, "After Pedestrian Integration")
+    main_progress.update(1)
+    
+    # Check for Empire State Building
     building, idx = find_famous_empire_state(gdf)
     if building is not None:
         print(f"\n=== FOUND REAL EMPIRE STATE BUILDING ===")
@@ -49,18 +81,18 @@ def main():
         print(f"Architect: {building.get('arch_build', 'N/A')}")
         print(f"Style: {building.get('style_prim', 'N/A')}")
         print(f"Wikipedia: {building.get('popularity', 'N/A')}")
-    else:
-        print("Real Empire State Building not found!")
     
-    # Engineer features
-    gdf = main_engineer(gdf, radii=[30, 300, 1000])
-
-    # DEBUG: Check contextual features are working
+    # Step 3: Feature engineering
+    main_progress.set_description("Engineering features...")
+    gdf = main_engineer(gdf, config)
+    debug_jefferson_market(gdf, "After Feature Engineering")
+    main_progress.update(1)
+    
+    # Debug output
     print("\nDEBUG: Contextual Features")
     print(f"Height surprise range: {gdf['height_surprise_r300'].min():.2f} - {gdf['height_surprise_r300'].max():.2f}")
     print(f"Year surprise range: {gdf['year_surprise_r300'].min():.2f} - {gdf['year_surprise_r300'].max():.2f}")
-
-    # Check CORRECT Empire State's contextual features
+    
     empire_mask = get_empire_state_mask(gdf)
     if empire_mask.any():
         empire = gdf[empire_mask].iloc[0]
@@ -69,64 +101,86 @@ def main():
         print(f"  Height surprise: {empire['height_surprise_r300']}")
         print(f"  Year surprise: {empire['year_surprise_r300']}")
         print(f"  Material rarity: {empire.get('material_rarity', 'N/A')}")
-        
-        # Neighborhood analysis to understand why surprise = 0
-        print(f"\nEmpire State Building Neighborhood Analysis:")
-        print(f"Building year: {empire['build_year']}")
-        print(f"Building floors: {empire['NumFloors']}")
-        
-        # Check era buildings (same as target calculation)
-        era_mask = (gdf['build_year'] >= empire['build_year'] - 10) & (gdf['build_year'] <= empire['build_year'] + 10)
-        era_buildings = gdf[era_mask]
-        print(f"Buildings in era (1921-1941): {len(era_buildings)}")
-        if len(era_buildings) > 0:
-            print(f"Era average floors: {era_buildings['NumFloors'].mean():.1f}")
-            print(f"Era floor range: {era_buildings['NumFloors'].min():.0f} - {era_buildings['NumFloors'].max():.0f}")
     
-    # Score with rules first
+    # Step 4: Rule-based scoring
+    main_progress.set_description("Computing rule-based scores...")
     gdf = main_scorer(gdf, config)
-
-    # Score buildings with ML model
+    debug_jefferson_market(gdf, "After Rule-Based Scoring")
+    main_progress.update(1)
+    
+    # Step 5: ML scoring
+    main_progress.set_description("Training ML model and scoring...")
     gdf = main_ml_model(gdf, config)
-
-    # DEBUG: Check Empire State ranking after ML
+    debug_jefferson_market(gdf, "After ML Scoring")
+    main_progress.update(1)
+    
+    # Debug Empire State results
     empire_mask = get_empire_state_mask(gdf)
     if empire_mask.any():
         empire = gdf[empire_mask].iloc[0]
         empire_rank = (gdf['final_score'] > empire['final_score']).sum() + 1
         print(f"\nEmpire State FINAL RESULT: Score {empire['final_score']:.1f}, Rank {empire_rank}")
-        print(f"  Name: {empire['build_nme']}")
-        print(f"  Address: {empire['des_addres']}")
-        print(f"  Height: {empire.get('NumFloors', 'N/A')} floors")
-        print(f"  Wikipedia: {empire.get('popularity', 'N/A')}")
-        print(f"  Height anomaly: {empire.get('height_surprise_r300', 'N/A')}")
-        print(f"  Year anomaly: {empire.get('year_surprise_r300', 'N/A')}")
-    else:
-        print("Famous Empire State Building not found in dataset")
-
-    # Show top 10 for comparison
+    
     print("\nTop 10 buildings after ML:")
     top_10 = gdf.nlargest(10, 'final_score')
     for i, (_, building) in enumerate(top_10.iterrows(), 1):
-        if pd.isna(building['build_nme']) or building['build_nme'] == '0' or building['build_nme'].strip() == '':
-            logger.warning(f"Top 10 building at rank {i} has invalid name: {building['build_nme']}")
         print(f"{i}. {building['build_nme']} - {building['final_score']:.1f}")
-
-    # Select and validate
+    
+    # Final check before selection
+    jefferson_check = gdf[gdf['build_nme'].str.contains('Jefferson', case=False, na=False)]
+    if len(jefferson_check) > 0:
+        jefferson = jefferson_check.iloc[0]
+        jefferson_rank = (gdf['final_score'] > jefferson['final_score']).sum() + 1
+        print(f"\nFINAL JEFFERSON MARKET STATUS:")
+        print(f"  Score: {jefferson['final_score']:.1f}")
+        print(f"  Rank: {jefferson_rank} out of {len(gdf)}")
+        print(f"  Will be selected: {'YES' if jefferson_rank <= 3800 else 'NO'}")
+        print(f"  Score breakdown:")
+        print(f"    Rule score: {jefferson.get('rule_score', 'N/A')}")
+        print(f"    ML score: {jefferson.get('ml_score', 'N/A')}")
+        print(f"    Popularity: {jefferson.get('popularity', 'N/A')}")
+        print(f"    Height surprise: {jefferson.get('height_surprise_r300', 'N/A')}")
+    else:
+        print("Jefferson Market Courthouse not found in full dataset!")
+    
+    # Step 6: Selection
+    main_progress.set_description("Selecting diverse buildings...")
     selected_gdf = main_selector(gdf, config)
     selected_gdf = selected_gdf.drop_duplicates(subset=['BBL', 'des_addres', 'geometry'])
-    main_validate(gdf, selected_gdf, config)
     
+    # Check if Jefferson Market made it to final selection
+    jefferson_selected = selected_gdf[selected_gdf['build_nme'].str.contains('Jefferson', case=False, na=False)]
+    if len(jefferson_selected) > 0:
+        print(f"\n✅ Jefferson Market MADE IT to final selection!")
+    else:
+        print(f"\n❌ Jefferson Market DID NOT make it to final selection")
+    
+    main_progress.update(1)
+    
+    # Step 7: Validation
+    main_progress.set_description("Validating results...")
+    main_validate(gdf, selected_gdf, config)
+    main_progress.update(1)
+    
+    # Step 8: Saving
+    main_progress.set_description("Saving outputs...")
     output_cols = [
         'des_addres', 'Borough', 'build_nme', 'build_type', 'style_prim', 'build_year',
         'arch_build', 'NumFloors', 'final_score', 'geometry'
     ]
     output_cols = [col for col in output_cols if col in selected_gdf.columns]
     
-    selected_gdf[output_cols].to_csv(config['output']['file'], index=False)
-    selected_gdf[output_cols].to_file(config['output']['file'].replace('.csv', '.geojson'), driver='GeoJSON')
+    # Sort by final_score descending before saving
+    selected_gdf = selected_gdf.sort_values('final_score', ascending=False)
     
-    logger.info(f"Saved {len(selected_gdf)} buildings to {config['output']['file']}")
+    output_file = config['output']['file']
+    selected_gdf[output_cols].to_csv(output_file, index=False)
+    selected_gdf[output_cols].to_file(output_file.replace('.csv', '.geojson'), driver='GeoJSON')
+    main_progress.update(1)
+    
+    main_progress.close()
+    logger.info(f"Saved {len(selected_gdf)} buildings to {output_file}")
+    print(f"✅ Pipeline complete! Saved {len(selected_gdf)} buildings.")
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')

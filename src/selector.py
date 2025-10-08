@@ -3,64 +3,65 @@ import numpy as np
 import geopandas as gpd
 from sklearn.cluster import DBSCAN
 from typing import Dict
+import re
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
 def main_selector(gdf: gpd.GeoDataFrame, config: Dict) -> gpd.GeoDataFrame:
-    """Selector with soft boost for iconic buildings."""
+    """Selector with complex expansion - select diverse representatives but include all complex members."""
     
-    # Soft boost for iconic buildings
-    iconic_list = [
-        'Empire State Building', 'Chrysler Building', 'Woolworth Building', 'Flatiron Building',
-        'Guggenheim Museum', 'Rockefeller Center', 'Statue of Liberty', 'Brooklyn Bridge',
-        'Grand Central Terminal', 'One World Trade Center', "St. Patrick's Cathedral",
-        'Seagram Building', 'Museum of Modern Art', 'Whitney Museum', 'Hearst Tower',
-        'TWA Terminal', 'New York City Hall', 'Trinity Church', 'New York Public Library',
-        'Summit One Vanderbilt', 'General Electric Building'
-    ]
+    original_count = len(gdf)
+    if 'is_complex_representative' in gdf.columns:
+        representatives = gdf[gdf['is_complex_representative']].copy()
+        logger.info(f"Selecting from {len(representatives)} representatives (filtered from {original_count} total)")
+    else:
+        representatives = gdf.copy()
+        logger.info(f"No complex data found, using all {len(representatives)} buildings")
+    
+    iconic_list = config.get('iconic_buildings', {}).get('list', [])
+    selection_boost = config.get('iconic_buildings', {}).get('selection_boost', 10)
+    
     iconic_mask = (
-        gdf['build_nme'].str.contains('|'.join(iconic_list), case=False, na=False) |
-        gdf['des_addres'].str.contains('|'.join(iconic_list), case=False, na=False)
+        representatives['build_nme'].str.contains('|'.join(iconic_list), case=False, na=False) |
+        representatives['des_addres'].str.contains('|'.join(iconic_list), case=False, na=False)
     )
-    gdf['final_score'] = gdf['final_score'] + iconic_mask * 10  # Soft boost of +10
-    logger.info(f"Applied soft score boost to {iconic_mask.sum()} iconic buildings")
+    representatives['final_score'] = representatives['final_score'] + iconic_mask * selection_boost
+    logger.info(f"Applied soft score boost to {iconic_mask.sum()} iconic representatives")
     
-    # Sort by score descending
-    sorted_candidates = gdf.sort_values('final_score', ascending=False)
-    logger.info(f"Working with {len(sorted_candidates)} candidates")
+    sorted_representatives = representatives.sort_values('final_score', ascending=False)
+    logger.info(f"Working with {len(sorted_representatives)} representative candidates")
     
-    # Use larger clusters (1000m) for geographic spread
-    centroids = sorted_candidates.geometry.centroid
-    coords = np.column_stack((centroids.x, centroids.y))
-    
-    # Fast clustering with reasonable distance
-    clustering = DBSCAN(eps=1000, min_samples=1, metric='euclidean').fit(coords)
-    sorted_candidates['geo_cluster'] = clustering.labels_
-    
-    # Select buildings with geographic diversity
     n_select = config.get('output', {}).get('n_buildings', 3800)
-    selected = []
-    used_clusters = set()
+    selected_representatives = sorted_representatives.head(n_select)
     
-    # First pass: one building per geographic cluster
-    for idx, row in sorted_candidates.iterrows():
-        if len(selected) >= n_select:
-            break
-        cluster = row['geo_cluster']
-        if cluster not in used_clusters:
-            selected.append(idx)
-            used_clusters.add(cluster)
+    logger.info(f"Selected top {len(selected_representatives)} representatives by score")
     
-    # Second pass: fill remaining slots
-    if len(selected) < n_select:
-        remaining = sorted_candidates.index.difference(selected)
-        additional = remaining[:n_select - len(selected)]
-        selected.extend(additional)
+    final_output = []
+    diversity_count = 0
     
-    result = sorted_candidates.loc[selected[:n_select]]
+    logger.info(f"Expanding {len(selected_representatives)} representatives to include complex members...")
     
-    # Basic deduplication
+    for _, rep in selected_representatives.iterrows():
+        if 'complex_size' in gdf.columns and gdf.loc[rep.name, 'complex_size'] > 1:
+            rep_name = rep['build_nme']
+            if ':' in rep_name:
+                complex_prefix = rep_name.split(':')[0].strip()
+                complex_mask = gdf['build_nme'].str.contains(f'^{re.escape(complex_prefix)}:', na=False, regex=True)
+                complex_buildings = gdf[complex_mask]
+                final_output.append(complex_buildings)
+                logger.info(f"Added {len(complex_buildings)} buildings from '{complex_prefix}' complex (counts as 1 for diversity)")
+            else:
+                final_output.append(gdf[gdf.index == rep.name])
+        else:
+            final_output.append(gdf[gdf.index == rep.name])
+        
+        diversity_count += 1
+    
+    result = pd.concat(final_output, ignore_index=True)
     result = result.drop_duplicates(subset=['des_addres', 'build_nme'])
     
-    logger.info(f"Selected {len(result)} buildings with geographic spread")
+    logger.info(f"Selected {diversity_count} diverse architectural choices, output {len(result)} total buildings")
+    logger.info(f"Diversity maintained while including complete building complexes")
+    
     return result

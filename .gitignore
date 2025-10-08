@@ -1,4 +1,5 @@
-venv/
-data/raw/*
+jink_venv
+data/raw
+data/processed.zip
 __pycache__/
 *.pyc

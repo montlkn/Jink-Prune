@@ -11,3 +11,5 @@ logging                # Built-in, no need to install
 numpy==1.26.4          # Arrays/math (often comes with pandas)
 numba
 pyarrow
+tqdm # Progress Bar
+seaborn

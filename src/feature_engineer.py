@@ -1,4 +1,3 @@
-# src/feature_engineer.py
 import logging
 import numpy as np
 import pandas as pd
@@ -13,7 +12,9 @@ from numba.typed import List as NumbaList
 
 logger = logging.getLogger(__name__)
 
-CRS_PROJECTED = CRS('EPSG:2263')
+def get_crs(config: dict, crs_type: str):
+    """Get CRS from config."""
+    return CRS(config['crs'][crs_type])
 
 @jit(nopython=True)
 def calculate_surprise_scores(coords_len, indices_list, heights, years):
@@ -23,18 +24,15 @@ def calculate_surprise_scores(coords_len, indices_list, heights, years):
     for i in range(coords_len):
         neigh_idx = indices_list[i]
         
-        # Count how many actual neighbors there are (excluding the point itself)
         num_neighbors = 0
         for idx in neigh_idx:
             if idx != i:
                 num_neighbors += 1
         
         if num_neighbors > 0:
-            # Pre-allocate arrays for neighbors
             neigh_heights = np.empty(num_neighbors, dtype=heights.dtype)
             neigh_years = np.empty(num_neighbors, dtype=years.dtype)
             
-            # Populate neighbor arrays
             current_neighbor = 0
             for idx in neigh_idx:
                 if idx != i:
@@ -50,13 +48,13 @@ def calculate_surprise_scores(coords_len, indices_list, heights, years):
             
     return height_z, year_z
 
-def clean_and_derive_base_features(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+def clean_and_derive_base_features(gdf: gpd.GeoDataFrame, config: dict) -> gpd.GeoDataFrame:
     for col in ['style_prim', 'arch_build', 'mat_prim', 'build_type']:
         if col in gdf:
             gdf[col] = gdf[col].astype(str).str.lower().fillna('unknown')
     
-    era_bins = [0, 1850, 1900, 1930, 1950, 1980, np.inf]
-    era_labels = ['pre-1850', '1850-1900', '1900-1930', '1930-1950', '1950-1980', 'post-1980']
+    era_bins = config['eras']['bins']
+    era_labels = config['eras']['labels']
     gdf['era'] = pd.cut(gdf['build_year'], bins=era_bins, labels=era_labels)
     
     mat_counts_per_era = gdf.groupby(['era', 'mat_prim'], observed=False).size().unstack(fill_value=0)
@@ -66,10 +64,8 @@ def clean_and_derive_base_features(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     )
     gdf['material_score'] = gdf['material_rarity']
     
-    master_architects_list = [
-        'william van alen', 'shreve lamb harmon', 'shreve, lamb & harmon', 'cass gilbert',
-        'raymond hood', 'mckim mead white', 'mckim, mead & white', 'carrère & hastings'
-    ]
+    master_architects_list = [arch.lower() for arch in config.get('master_architects', [])]
+    
     arch_counts = gdf['arch_build'].value_counts()
     gdf['arch_rarity'] = gdf['arch_build'].map(lambda x: np.log1p(len(gdf) / arch_counts.get(x, 1)) if x != 'unknown' else 0)
     gdf['architect_score'] = gdf['arch_rarity']
@@ -77,10 +73,9 @@ def clean_and_derive_base_features(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     gdf.loc[mask, 'architect_score'] += 2.0
     
     gdf['decade'] = (gdf['build_year'] // 10 * 10).astype(int)
-    style_families = {
-        'early': ['federal', 'greek revival'], 'beaux_arts': ['beaux-arts', 'neoclassical'],
-        'deco_modern': ['art deco', 'international', 'modernist'], 'postmodern': ['postmodern']
-    }
+    
+    style_families = config.get('style_families', {})
+    
     gdf['style_family'] = gdf['style_prim'].apply(lambda x: next((k for k, v in style_families.items() if any(s in x for s in v)), 'other'))
     for group in ['decade', 'style_family']:
         for metric in ['NumFloors', 'build_year']:
@@ -96,36 +91,29 @@ def compute_working_contextual_features(gdf_proj: gpd.GeoDataFrame) -> Dict[str,
     n_buildings = len(gdf_proj)
     results = {}
     
-    # Calculate era-based height surprise (what the target calculation uses)
     height_surprise = np.zeros(n_buildings)
     year_surprise = np.zeros(n_buildings)
     
-    # Reset index to match target calculation approach
     gdf_reset = gdf_proj.reset_index(drop=True)
     
     for i, (_, building) in enumerate(gdf_reset.iterrows()):
-        # Era-based height calculation (same as target)
         era_mask = (gdf_reset['build_year'] >= building['build_year'] - 10) & (gdf_reset['build_year'] <= building['build_year'] + 10)
         era_buildings = gdf_reset[era_mask]
         
         if len(era_buildings) > 1:
             era_avg_height = era_buildings['NumFloors'].mean()
             height_ratio = building['NumFloors'] / max(era_avg_height, 1)
-            # Convert ratio to surprise score (cap at reasonable max)
-            height_surprise[i] = min((height_ratio - 1) * 10, 50)  # Scale and cap
+            height_surprise[i] = min((height_ratio - 1) * 10, 50)
         
-        # Year surprise: how rare is this building year globally
         year_count = (gdf_reset['build_year'] == building['build_year']).sum()
         year_surprise[i] = max(0, 10 - np.log1p(year_count))
     
-    # Add results for different radii
     for r in [300, 1000]:
-        results[f'neighbor_count_r{r}'] = np.full(n_buildings, 20)  # dummy neighbor count
+        results[f'neighbor_count_r{r}'] = np.full(n_buildings, 20)
         results[f'height_surprise_r{r}'] = height_surprise
         results[f'year_surprise_r{r}'] = year_surprise
         results[f'contextual_surprise_r{r}'] = (height_surprise + year_surprise) / 2
     
-    # Debug Empire State specifically - fixed to avoid import issues
     empire_matches = gdf_reset[gdf_reset['build_nme'] == 'Empire State Building']
     if len(empire_matches) > 0:
         empire_idx = empire_matches.index[0]
@@ -145,13 +133,13 @@ def normalize_features(gdf: gpd.GeoDataFrame, feature_cols: List[str]) -> gpd.Ge
             gdf[f'{col}_norm'] = 0.5
     return gdf
 
-def main_engineer(gdf: gpd.GeoDataFrame, radii: List[int] = [300, 1000]) -> gpd.GeoDataFrame:
+def main_engineer(gdf: gpd.GeoDataFrame, config: dict) -> gpd.GeoDataFrame:
     logger.info(f"Starting feature engineering on {len(gdf)} buildings")
     
-    gdf = clean_and_derive_base_features(gdf)
+    gdf = clean_and_derive_base_features(gdf, config)
+    CRS_PROJECTED = get_crs(config, 'projected')
     gdf_proj = gdf.to_crs(CRS_PROJECTED)
     
-    # Use working contextual features that actually work
     contextual = compute_working_contextual_features(gdf_proj)
     
     for key, val in contextual.items():
