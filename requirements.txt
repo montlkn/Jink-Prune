@@ -13,3 +13,5 @@ numba
 pyarrow
 tqdm # Progress Bar
 seaborn
+rapidfuzz>=3.6.1
+polars

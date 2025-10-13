@@ -1,0 +1,436 @@
+Build_Type	count
+Row House	17650
+Free-standing House	2157
+Garage	1836
+Apartment Building	1513
+Two-family House	1153
+Flats Building	1070
+Apartment House	877
+Town House	807
+Not determined	780
+Store and Lofts	760
+Tenement	497
+Residential Structure	406
+Store and Flats	389
+Model Tenement	345
+Store	329
+Row House with Commercial	281
+Church	264
+Apartments and Commercial	220
+Warehouse	210
+Attached / Semi-Detached House	209
+Commercial Building	205
+Row house	193
+Office Building	193
+Two-family Residence	189
+Stable	178
+School	171
+Factory	164
+Free-standing house with attached garage	160
+Tenement and Commercial	157
+Semi-detached House	147
+Garden Apartments	147
+Store and Residence	140
+Two-family Row House	123
+Vacant Lot	117
+Carriage House	102
+Semi-attached House	95
+Park Structure	95
+Hotel	88
+Wood Frame House	88
+Store and Offices	84
+Double House	82
+Mansion	80
+Two-family Duplex	74
+Converted Dwelling	73
+Bank	70
+Store and Apartments	68
+Lamppost	66
+Attached House	64
+Theater	58
+Lofts	58
+Club Building	58
+Officer's Quarters	57
+Store and Warehouse	55
+Dwelling	53
+Parking Lot	52
+Fire Station	50
+Church Rectory	50
+Apartment Hotel	49
+Taxpayer Structure	48
+Library	45
+Park Comfort Station	44
+Hospital	43
+Housing Complex	43
+Semi-detached Two-family House	42
+Building Addition	41
+Hospital Dormitory	40
+Mixed-use Structure	40
+Altered Dwelling	40
+Museum	40
+Department Store	32
+Synagogue	31
+College or University Building	29
+Detached House	28
+Duplex	27
+Barracks	27
+Market Building	25
+Combined Row Houses	25
+Two-family House, semi-detached	24
+Carriage House and Residence	24
+Single-family Residence	22
+Courthouse	21
+Multiple Dwelling	21
+Church Seminary	21
+Storehouse	21
+Three-family House	21
+Garage and Residence	21
+Shed	20
+Police Station	20
+Zoo Structure	20
+Single-family Rowhouse	19
+Church Parsonage	19
+Gas Station	18
+Church Parish House	17
+Stable and Residence	17
+Altered Row House	17
+Row House / Apartment	16
+Church Parish Hall	16
+Semi-attached Row House	14
+Gatehouse	14
+Restaurant	14
+Workshop	14
+Church Sunday School	13
+Dormitory	13
+Store and Factory	13
+Armory	13
+Chapel	13
+Institutional Building	13
+Utility Structure	11
+Isolation Hospital	11
+Freight Terminal	11
+Studio Building	10
+Laboratory	10
+Store, Lofts and Offices	10
+Monument	10
+Single-family House	10
+Lodging House	9
+Fortification	9
+Power House	9
+Countinghouse and Warehouse	9
+Bathhouse	8
+Bank and Offices	8
+Nursing Home	8
+Garden	7
+Clock	7
+Pier	7
+Covered Way	7
+Factory and Workshop	7
+Attached two-family residence with store	7
+Zoo	6
+Post Office	6
+Residence	6
+Town House with Commercial	6
+Substation	6
+Bridge	6
+Cultural Center	6
+Industrial Building	6
+Church Convent	6
+Brewery	6
+Multiple Dwelling with Store	6
+Lighthouse	5
+Two and Basement	5
+Quaker Meeting House	5
+Airport Terminal	5
+Public Bath	5
+Offices and Lofts	5
+Residential Hotel	5
+Studio	5
+Countinghouse	5
+Pool	4
+Three-family attached House	4
+Comfort Station	4
+Church Mission House	4
+Orphanage	4
+Administration Building	4
+Semi-attached Multiple Dwelling	4
+Meeting Hall	4
+Other	4
+Cultural Institute	4
+Pumping Station	4
+City Hall	4
+Covered Corridor	4
+Community House	4
+Store and Dwelling	4
+Seminary	4
+Community Center	4
+Store and Light Manufacturing	4
+Storage Facility	4
+Mixed Residential & Commercial	4
+Store and Workshop	4
+Church Complex	4
+Semi-attached Two-family House	4
+Church Chancery	3
+Filter House	3
+Factory and Warehouse	3
+Guard House	3
+Offices, Warehouse and Factory	3
+Charitable Institution	3
+Clinic	3
+Garage and Warehouse	3
+Boarding House	3
+Flats and Office Building	3
+Fraternity House	3
+Factory and Offices	3
+Mercantile Exchange	3
+Barracks and Mess Hall	3
+Athletic Facility	3
+Bank and Lofts	3
+Hotel and Boarding House	3
+Church and Parish House	3
+Nurses Residence	3
+Row House with Stable	3
+Wall	3
+Parish House	3
+Cold Storage Warehouse	3
+Transformer Building	3
+Garage and Offices	3
+Wagon Shed	3
+Stock Exchange	2
+Printing House	2
+Church Community House	2
+Staff Residence	2
+Warehouse and Freight Terminal	2
+Connecting Corridor	2
+Dining Hall	2
+Greenhouse	2
+Stable and Storage	2
+Railroad Station	2
+Ferry Slip	2
+Synagogue and Community Center	2
+Barn	2
+Carport	2
+Swimming Pool Structure	2
+Foundry	2
+Immigrant Processing Building	2
+Church Friary	2
+Office Building and Retail Shops	2
+Restroom	2
+Custom House	2
+Subway Station	2
+Factory and Garage	2
+Marine Fire Boat Station	2
+Cemetery Structure	2
+Diner	2
+Sanitorium	2
+Church House	2
+Nightclub	2
+Police Station and Stable	2
+Headquarters Building	2
+Multi-family House	2
+Power Station	2
+Store, Studio and Offices	2
+Stable and Lofts	2
+Repair Shop	2
+Stable and Club Building	2
+Bakery	2
+Warehouse and Offices	2
+Three-family semi-attached House	2
+Amuseument	2
+Recreation Shelter	2
+Lifeguard Station	2
+Private School	1
+Animal Shelter	1
+Garage and Parking Lot	1
+Gardener's Cottage	1
+Two-familiy Duplex	1
+Two-family duplex	1
+Bandshell	1
+Promenade	1
+Footbridge	1
+Civic, fire station	1
+Market Building and Loft	1
+Ordnance Storehouse	1
+Funeral Home	1
+Office and Apartment Building	1
+Theater and Office Building	1
+Auction House	1
+Asylum	1
+Church Ladies Parlor	1
+Roller Coaster	1
+Church Offices	1
+Mausoleum	1
+Church Assembly Hall	1
+Bridge Operator's House	1
+Dairy	1
+Retail Store	1
+Private Club	1
+Garage and Stores	1
+Kitchen House	1
+Trucking Depot	1
+Store, Stable and Flats	1
+Research Institution	1
+Stores, Warehouse and Factory	1
+Subway Ventilator Shaft	1
+Trucking Garage	1
+Wholesale Store	1
+Garage and Freight Terminal	1
+Studio Building and Store	1
+Pianoforte Manufactory	1
+Lofts and Lodge Rooms	1
+Church Vicarage	1
+Stores and Service Station	1
+Theater, Store and Lofts	1
+Store and Studios	1
+Offices and Shop	1
+Civic Building	1
+Garage and Workshop	1
+Gardner's Cottage	1
+Offices, Store and Lofts	1
+Store, Offices and Lofts	1
+Church School and Parish House	1
+Market House	1
+Packing and Storage	1
+Workshop and Residence	1
+Salesrooms, Offices and Factories	1
+Stores, Offices and Library	1
+Restaurant and Flats	1
+Stores, Showrooms and Factory	1
+Offices and Factory	1
+Bachelor Apartments	1
+Lofts and Offices	1
+Factory, Warehouse and Offices	1
+Mortuary Chapel, Offices and Dwelling	1
+Fireman's Hall	1
+Elevated Railroad	1
+Hospital, Animal	1
+Store and Hotel	1
+Sisters' House	1
+Converted Shop and Dwelling	1
+School and Rectory	1
+Religious Building	1
+Lofts, Factory and Office	1
+Synagogue, School and Apartments	1
+Restaurant and Shop	1
+Showrooms, Offices and Lofts	1
+Offices and Stores	1
+Lofts and Apartments	1
+Offices, Factory, Shop and Stable	1
+Coast Guard Station	1
+Offices and Repair Station	1
+Convent and Chapel	1
+Offices and Showrooms	1
+Shop	1
+Mortuary	1
+Stable and Wagon House	1
+Parking Lot and Taxpayer	1
+Synagogue and Rectory	1
+Lofts and Light Manufacturing	1
+House and Studio Building	1
+Factory and Salesrooms	1
+Factory and Lofts	1
+Loading Dock	1
+Apartment Building Entrance	1
+Art Gallery	1
+Store and Showrooms	1
+Garage and Repair Shop	1
+Store, Offices and Light Manufacturing	1
+Ferry Waiting Room	1
+Ordnance Shop	1
+Gazebo	1
+Church Meeting Hall	1
+Mess Hall and Club	1
+Mess Hall	1
+Post Bakery	1
+Laundry Building	1
+Kitchen and Bakery	1
+Incinerator Building	1
+Power House, Laundry and Ambulance Complex	1
+Free-standing House Office	1
+Chapel and Rectory	1
+Kitchen Building	1
+Generating Plant	1
+Warehouse and Power Plant	1
+School and Convent	1
+Hotel, Boarding House and Stores	1
+City Day Care Center	1
+Church and Rectory	1
+Settlement House	1
+Guard Station	1
+Boiler Building	1
+Kingdom Hall	1
+Shed and Storage	1
+Four-family house	1
+Mental Hospital	1
+Recreation Hall	1
+Ferry Building	1
+Office Building and Laboratory	1
+Kitchen Facility	1
+Bakery and Carpentry Building	1
+Baggage and Dormitory Building	1
+Railroad Ticketing Office	1
+Kitchen and Laundry	1
+Garage, Factory and Warehouse	1
+Salesroom, Offices and Factories	1
+Garage and Manufacturing	1
+School with Dormitory	1
+Lofts and Stable	1
+Club House and Dwelling	1
+Apartment Building and School	1
+Stable and Laundry	1
+Store and Storehouse	1
+Offices and Warehouse	1
+Apartment and Studio Building	1
+First-class Dwelling	1
+Salesroom	1
+Surgical Pavilion	1
+Office and Hall	1
+Back House	1
+Church and School	1
+Urban Complex	1
+Village Hall	1
+Villa	1
+Concert Hall	1
+Watch Tower	1
+Church Hall	1
+Church Fellowship Hall	1
+Church Priory	1
+Mill	1
+Zoo Gates	1
+Fountain	1
+Ferry Terminal	1
+Control House	1
+Clergy House	1
+Boathouse	1
+Water Tower	1
+Offices and Manufacturing	1
+Factory and Printing Office	1
+Garage and Laundry	1
+Stores, Offices and Showrooms	1
+School Gymnasium	1
+Powerhouse and Office Building	1
+Store, Factory and Workshop	1
+Garage and Gas Station	1
+Union Headquarters	1
+Cardinal's Residence	1
+Aqueduct	1
+Cemetery Gate	1
+Garage and Shop	1
+Fire Department Pumping Station	1
+Single House	1
+Store, Offices and Bowling Alley	1
+Iron Fence	1
+Dry Dock	1
+Fence	1
+Sewage Treatment Plant	1
+Botanical Garden	1
+Social Hall and Clubhouse	1
+Restaurant and Offices	1
+Asphalt Plant	1
+Viaduct	1
+Carousel	1
+Packing House	1
+Sign	1
+Commercial, theater	1
+Civic, fire department telegraph office	1
+Cemetery office Building	1

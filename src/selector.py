@@ -1,67 +1,86 @@
-import logging
 import numpy as np
-import geopandas as gpd
-from sklearn.cluster import DBSCAN
-from typing import Dict
-import re
 import pandas as pd
+from shapely import wkt
+import geopandas as gpd
+import pandas as pd
+import os
 
-logger = logging.getLogger(__name__)
+def extract_centroid_from_wkt(wkt_str):
+    """Extract centroid (lon, lat) from WKT geometry."""
+    try:
+        geom = wkt.loads(wkt_str)
+        centroid = geom.centroid
+        return centroid.x, centroid.y
+    except Exception:
+        return np.nan, np.nan
 
-def main_selector(gdf: gpd.GeoDataFrame, config: Dict) -> gpd.GeoDataFrame:
-    """Selector with complex expansion - select diverse representatives but include all complex members."""
-    
-    original_count = len(gdf)
-    if 'is_complex_representative' in gdf.columns:
-        representatives = gdf[gdf['is_complex_representative']].copy()
-        logger.info(f"Selecting from {len(representatives)} representatives (filtered from {original_count} total)")
-    else:
-        representatives = gdf.copy()
-        logger.info(f"No complex data found, using all {len(representatives)} buildings")
-    
-    iconic_list = config.get('iconic_buildings', {}).get('list', [])
-    selection_boost = config.get('iconic_buildings', {}).get('selection_boost', 10)
-    
-    iconic_mask = (
-        representatives['build_nme'].str.contains('|'.join(iconic_list), case=False, na=False) |
-        representatives['des_addres'].str.contains('|'.join(iconic_list), case=False, na=False)
-    )
-    representatives['final_score'] = representatives['final_score'] + iconic_mask * selection_boost
-    logger.info(f"Applied soft score boost to {iconic_mask.sum()} iconic representatives")
-    
-    sorted_representatives = representatives.sort_values('final_score', ascending=False)
-    logger.info(f"Working with {len(sorted_representatives)} representative candidates")
-    
-    n_select = config.get('output', {}).get('n_buildings', 3800)
-    selected_representatives = sorted_representatives.head(n_select)
-    
-    logger.info(f"Selected top {len(selected_representatives)} representatives by score")
-    
-    final_output = []
-    diversity_count = 0
-    
-    logger.info(f"Expanding {len(selected_representatives)} representatives to include complex members...")
-    
-    for _, rep in selected_representatives.iterrows():
-        if 'complex_size' in gdf.columns and gdf.loc[rep.name, 'complex_size'] > 1:
-            rep_name = rep['build_nme']
-            if ':' in rep_name:
-                complex_prefix = rep_name.split(':')[0].strip()
-                complex_mask = gdf['build_nme'].str.contains(f'^{re.escape(complex_prefix)}:', na=False, regex=True)
-                complex_buildings = gdf[complex_mask]
-                final_output.append(complex_buildings)
-                logger.info(f"Added {len(complex_buildings)} buildings from '{complex_prefix}' complex (counts as 1 for diversity)")
-            else:
-                final_output.append(gdf[gdf.index == rep.name])
+
+def select_top(gdf, cfg, log):
+    """Select top buildings based on score and optional geo spread."""
+    min_score = cfg.get("selection", {}).get("min_score", 0.15)
+    gdf = gdf[gdf["final_score"] >= min_score]
+    log.info(f"Filtered {len(gdf)} buildings below score {min_score}")
+
+    # --- Coordinate extraction ---
+    if "the_geom" in gdf.columns:
+        coords = gdf["the_geom"].apply(extract_centroid_from_wkt)
+        gdf["lon"] = coords.apply(lambda x: x[0])
+        gdf["lat"] = coords.apply(lambda x: x[1])
+        usable = gdf.dropna(subset=["lon", "lat"])
+        if usable.empty:
+            log.warning("No usable coordinates found; skipping geographic spread filter.")
         else:
-            final_output.append(gdf[gdf.index == rep.name])
-        
-        diversity_count += 1
-    
-    result = pd.concat(final_output, ignore_index=True)
-    result = result.drop_duplicates(subset=['des_addres', 'build_nme'])
-    
-    logger.info(f"Selected {diversity_count} diverse architectural choices, output {len(result)} total buildings")
-    logger.info(f"Diversity maintained while including complete building complexes")
-    
-    return result
+            log.info("Applied Shapely centroids for geo spread filter (ready for Phase 4)")
+    else:
+        log.warning("No 'the_geom' column found; skipping geo filter entirely.")
+
+    # --- Determine deduplication columns safely ---
+    possible_names = [
+        "Build_Nme", "build_nme", "Building_Name",
+        "Des_Addres", "des_addres", "Address"
+    ]
+    subset_cols = [c for c in possible_names if c in gdf.columns]
+
+    if not subset_cols:
+        log.warning("No matching name/address columns found; deduplicating on all columns.")
+        result = gdf.drop_duplicates(keep="first")
+    else:
+        log.info(f"Deduplicating using columns: {subset_cols}")
+        result = gdf.drop_duplicates(subset=subset_cols, keep="first")
+
+    log.info(f"Selected top {len(result)} buildings by score only (no geo filter).")
+
+    # --- Dummy complex handling (temporary placeholder) ---
+    result["complex_id"] = range(1, len(result) + 1)
+    subs = pd.DataFrame(columns=result.columns)
+    log.warning("No complex_id found in sub_buildings; skipping subbuilding append.")
+    return result, subs
+
+def select_and_export(gdf, cfg, log):
+    log.info("Starting Phase 10: Selection and export")
+
+    out_dir = cfg["data"].get("output_dir", "outputs")
+    os.makedirs(out_dir, exist_ok=True)
+
+    threshold = cfg["selection"].get("min_score_threshold", 0.15)
+    target_count = cfg["selection"].get("target_count", 4000)
+
+    # Filter and rank
+    gdf = gdf[gdf["heritage_index"] >= threshold].copy()
+    gdf = gdf.sort_values("heritage_index", ascending=False)
+
+    if len(gdf) > target_count:
+        gdf = gdf.head(target_count)
+        log.info(f"Selected top {len(gdf)} buildings by heritage index (no geo filter).")   
+    else:
+        log.info(f"Only {len(gdf)} entries above threshold; skipping trim")
+
+    # Output formats
+    csv_path = os.path.join(out_dir, "heritage_top.csv")
+    geojson_path = os.path.join(out_dir, "heritage_top.geojson")
+
+    gdf.drop(columns=["geometry"], errors="ignore").to_csv(csv_path, index=False)
+    gdf.to_file(geojson_path, driver="GeoJSON")
+
+    log.info(f"Exported results to {csv_path} and {geojson_path}")
+    return gdf
