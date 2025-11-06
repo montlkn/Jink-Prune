@@ -1,24 +1,374 @@
+# ============================================================================
+# CRS DEFINITIONS
+# ============================================================================
+crs:
+  wgs84: "EPSG:4326"      # Standard geographic coordinate system
+  projected: "EPSG:2263"  # NYC State Plane (feet) for accurate distance calculations
+
+# ============================================================================
+# DATA PATHS
+# ============================================================================
 data_paths:
-  landmarks: "data/raw/Individual_Landmark_and_Historic_District_Building_Database_20250918.csv"
-  pluto: "data/raw/nyc_mappluto_25v2_1_shp/nyc_mappluto_25v2_1_shp/MapPLUTO.shp"
-  streets: "data/raw/Centerline_20250919/geo_export_fe3701f9-f195-4fe9-af68-a9c79b1c8cda.shp"
+  landmarks: "/Users/lucienmount/coding/jink_prune/Jink-Prune/data/06_names_enriched.csv"
+  pluto: "/Users/lucienmount/coding/jink_prune/Jink-Prune/data/nyc_mappluto_25v2_1_arc_shp/MapPLUTO.shp"
+  streets: "/Users/lucienmount/coding/jink_prune/Jink-Prune/data/Centerline_20251105/geo_export_8b7f0afb-3752-4a79-8cb7-96037883a6ee.shp"
+  pedestrians: "/Users/lucienmount/coding/jink_prune/Jink-Prune/data/Bi-Annual_Pedestrian_Counts_20251105.csv"
+
+# ============================================================================
+# WIKIPEDIA API CONFIGURATION
+# ============================================================================
+wikipedia:
+  user_agent: "JinkPruner/1.0 (your-email@example.com)"
+  timeout: 10       # Seconds to wait for API response
+  batch_size: 50    # Buildings to check per API call
+  max_workers: 8    # Parallel threads for faster checking
+
+# ============================================================================
+# SPATIAL ANALYSIS PARAMETERS
+# ============================================================================
+spatial:
+  radii: [30, 300, 1000]  # Meters - neighborhood context at multiple scales
+
+# ============================================================================
+# COMPLEX DETECTION PARAMETERS
+# CHANGE: Tightened from [8, 15, 2, 2] to prevent false groupings
+# WHY: General Theological Seminary was appearing 3x - need stricter matching
+# ============================================================================
+complex_detection:
+  address_proximity_threshold: 6   # Buildings within 6 address numbers (was 8)
+  year_span_threshold: 10          # Max 10 year difference (was 15)
+  architect_uniqueness_threshold: 1 # Same architect only (was 2)
+  style_uniqueness_threshold: 1    # Same style only (was 2)
+
+# ============================================================================
+# ERA BALANCING - NEW FEATURE
+# CHANGE: Added entire section
+# WHY: 630 buildings from 1910s were dominating results
+# HOW: Logarithmically penalizes overrepresented decades
+# ============================================================================
+era_balancing:
+  enabled: true
+  target_buildings_per_decade: 300  # Ideal distribution
+  penalty_strength: 0.15
+
+# ============================================================================
+# BUILDING TYPE ADJUSTMENTS - NEW FEATURE
+# CHANGE: Added entire section to replace hardcoded iconic boosts
+# WHY: Naturally reward civic/cultural buildings, penalize common types
+# RESULT: Courthouses, museums, libraries score higher organically
+# ============================================================================
+building_type_adjustments:
+  penalties:
+    tenement: 0.7
+    row house: 0.75
+    apartment: 0.85
+    house: 0.65
+    stable: 0.50
+  
+  bonuses:
+    museum: 1.3         # Cultural significance - score increased 30%
+    theater: 1.2
+    library: 1.3        # Cultural significance - score increased 30%
+    courthouse: 1.25    # Civic importance - helps Jefferson Market naturally
+    cathedral: 1.2      # Religious significance
+    synagogue: 1.2      # Religious significance
+    terminal: 1.2       # Infrastructure significance
+    city hall: 1.3      # Government significance
+
+# ============================================================================
+# PEDESTRIAN DATA CONFIGURATION
+# ============================================================================
+pedestrian:
+  recent_years: ['23', '24', '25']
+  temporal_periods: ['am', 'pm', 'md']
+  fallback_columns: 10
+  max_columns_to_use: 10
+  normalization_scale: 100
+  high_traffic_threshold: 80
+
+# ============================================================================
+# FILTERING THRESHOLDS
+# ============================================================================
 filters:
   min_floors: 3
-  interesting_types: ["church", "mansion", "theater", "embassy", "museum", "library", "bank", "hotel", "skyscraper", "tower", "cathedral", "synagogue", "office"]
-  significant_styles: ["art deco", "beaux", "gothic", "international", "moderne", "neoclassical", "classical", "renaissance", "chicago style"]
   max_year: 2025
+  
+  icon_types:
+    - skyscraper
+    - tower
+    - museum
+    - cathedral
+    - terminal
+    - library
+    - church
+    - theater
+    - courthouse
+    - synagogue
+    - city hall
+  
+  icon_styles:
+    - art deco
+    - gothic revival
+    - beaux-arts
+    - neoclassical
+    - international
+    - modernist
+    - high victorian
+    - victorian gothic
+    - brutalist
+
+# ============================================================================
+# BUILDING TYPE CATEGORIZATION
+# ============================================================================
+building_types:
+  civic:
+    - courthouse
+    - library
+    - museum
+    - city hall
+    - post office
+    - firehouse
+    - police station
+  
+  religious:
+    - church
+    - cathedral
+    - synagogue
+    - temple
+    - mosque
+  
+  commercial:
+    - office building
+    - skyscraper
+    - tower
+    - bank
+  
+  cultural:
+    - museum
+    - library
+    - theater
+    - opera house
+    - concert hall
+
+# ============================================================================
+# MASTER ARCHITECTS
+# CHANGE: Added Marcel Breuer and Calvert Vaux
+# WHY: Whitney Museum (Breuer) and Jefferson Market (Vaux/Withers) were missing
+# ============================================================================
+master_architects:
+  - william van alen
+  - shreve lamb harmon
+  - shreve, lamb & harmon
+  - cass gilbert
+  - raymond hood
+  - mckim mead white
+  - mckim, mead & white
+  - carrère & hastings
+  - frederick clarke withers
+  - calvert vaux          # NEW - Jefferson Market co-architect
+  - marcel breuer         # NEW - Whitney Museum architect
+  - stanford white
+  - richard morris hunt
+  - louis sullivan
+  - frank lloyd wright
+
+# ============================================================================
+# ARCHITECTURAL STYLE FAMILIES
+# ============================================================================
+style_families:
+  early:
+    - federal
+    - greek revival
+  beaux_arts:
+    - beaux-arts
+    - neoclassical
+  victorian:
+    - high victorian
+    - victorian gothic
+    - queen anne
+  deco_modern:
+    - art deco
+    - international
+    - modernist
+    - international style
+  postmodern:
+    - postmodern
+
+# ============================================================================
+# ERA DEFINITIONS
+# ============================================================================
+eras:
+  bins: [0, 1850, 1900, 1930, 1950, 1980, 2100]
+  labels:
+    - pre-1850
+    - 1850-1900
+    - 1900-1930
+    - 1930-1950
+    - 1950-1980
+    - post-1980
+
+# ============================================================================
+# VISUALIZATION ERA BINS
+# ============================================================================
+visualization_eras:
+  bins: [0, 1900, 1930, 1960, 1990, 2030]
+  labels:
+    - 'Pre-1900'
+    - '1900-1930'
+    - '1930-1960'
+    - '1960-1990'
+    - 'Post-1990'
+
+# ============================================================================
+# WIKIPEDIA ALIASES
+# ============================================================================
+wikipedia_aliases:
+  "Jefferson Market Courthouse": "Jefferson Market Library"
+
+# ============================================================================
+# ICONIC BUILDINGS
+# CHANGE: Reduced all boosts dramatically (25→0, 20→5, 20→0)
+# WHY: Artificial inflation creates dependencies; let features do the work
+# RESULT: Buildings score high because of their attributes, not hardcoding
+# ============================================================================
+iconic_buildings:
+  boost_points: 0         # REMOVED - was 10 (rule-based artificial boost)
+  ml_boost: 5             # REDUCED - was 10 (minimal training signal only)
+  selection_boost: 0      # REMOVED - was 10 (selection artificial boost)
+  
+  list:
+    - Empire State Building
+    - Chrysler Building
+    - Woolworth Building
+    - Flatiron Building
+    - Guggenheim Museum
+    - Rockefeller Center
+    - Statue of Liberty
+    - Brooklyn Bridge
+    - Grand Central Terminal
+    - One World Trade Center
+    - St. Patrick's Cathedral
+    - Seagram Building
+    - Lever House
+    - Museum of Modern Art
+    - Whitney Museum
+    - Hearst Tower
+    - TWA Terminal
+    - New York City Hall
+    - Trinity Church
+    - New York Public Library
+    - General Electric Building
+    - Municipal Building
+    - Equitable Building
+    - American Radiator Building
+    - Jefferson Market Courthouse
+    - Jefferson Market Library    # Alias for above
+    - Carnegie Hall
+    - Metropolitan Museum of Art
+
+# ============================================================================
+# SCORING COMPONENT MULTIPLIERS
+# CHANGE: Increased style_significance values, added tenement_penalty
+# WHY: Emphasize architectural uniqueness over generic appearance
+# ============================================================================
+scoring_multipliers:
+  corner_building: 5
+  street_score_clip_max: 3
+  access_score_clip_max: 4
+  pedestrian_traffic: 0.15         # UP from 0.1 - foot traffic matters more
+  temporal_rarity: 1.8
+  age_log: 0.05
+  era_height_clip_max: 7
+  style_impact_clip_max: 3.5
+  style_significance_clip_max: 20  # UP from 15 - allow rare styles to shine
+  style_significance_multiplier: 2.5 # UP from 2 
+  row_house_penalty: 0.80          # DOWN from 0.92 - stronger penalty
+  tenement_penalty: 0.75           # NEW - penalize common tenements
+
+# ============================================================================
+# DATA QUALITY SCORING
+# ============================================================================
+data_quality:
+  completeness_weights:
+    address: 0.4
+    architect: 0.2
+    style: 0.2
+    name: 0.2
+  completeness_threshold: 0.5
+  low_completeness_penalty: 0.05
+
+# ============================================================================
+# SCORE NORMALIZATION
+# CHANGE: Increased noise and min_score_range
+# WHY: Break up clustering (48 buildings had same score)
+# ============================================================================
+score_normalization:
+  standardization_shift: 3
+  standardization_scale: 16.67
+  noise_stddev: 0.05               # UP from 0.01 - more jitter to break clusters
+  random_seed: 42
+  min_score_range: 95              # UP from 80 - force wider distribution
+  target_score_range: 100
+
+# ============================================================================
+# VALIDATION THRESHOLDS
+# ============================================================================
+validation:
+  min_diversity_ratio: 0.8
+  max_cluster_size_warning: 10
+  max_cluster_size_critical: 20
+  min_score_range: 50
+  top_n_spread_min: 10
+  
+  quality_scoring:
+    diversity_points: 25
+    clustering_points: 25
+    recall_points: 25
+    spread_points: 25
+    passing_grade: 75
+    usable_grade: 50
+
+# ============================================================================
+# SCORING WEIGHTS
+# CHANGE: Rebalanced to favor uniqueness and architecture over appearance
+# WHY: Beaux-Arts tenements were scoring 73+ on visual_impact alone
+# ============================================================================
 weights:
   visual_impact: 0.30
-  contextual_surprise: 0.30
-  architectural_merit: 0.20
-  accessibility: 0.10
-  storytelling: 0.10
+  contextual_surprise: 0.35     # UP from 0.30 - reward unusual buildings
+  architectural_merit: 0.25     # UP from 0.20 - architecture is most important
+  accessibility: 0.10           # DOWN from 0.10 - less important
+  storytelling: 0.05            # DOWN from 0.10 - less important
+
+# ============================================================================
+# ML CONFIGURATION
+# CHANGE: Reduced height emphasis, increased uniqueness signals
+# WHY: Model was overvaluing tall common buildings over short unique ones
+# ============================================================================
 ml:
   model_type: "xgboost"
-  label_proxy: 'significance_label'
   n_estimators: 100
-  contamination: 0.05
-  dbscan_eps: 1000
+  learning_rate: 0.1
+  max_depth: 5
+  random_seed: 42
+  
+  target_weights:
+    height_percentile: 30       # DOWN from 40 - height less important
+    height_percentile_civic: 25 # UP from 20 - civic buildings matter even if short
+    popularity: 25              # UP from 10 - Wikipedia presence = significance
+    material_rarity: 25         # UP from 20 - unique materials = important
+    architect_score: 20         # UP from 10 - notable architects = important
+    floor_log: 1              # DOWN from 2 - remove height bias
+    iconic_boost: 5             # DOWN from 10 - minimal training signal
+  
+  blend_weights:
+    ml_score: 0.70              # DOWN from 0.75 - less ML dominance
+    rule_score: 0.30            # UP from 0.25 - more rule-based influence
+
+# ============================================================================
+# OUTPUT CONFIGURATION
+# ============================================================================
 output:
   n_buildings: 3800
   file: "data/processed/walk_optimized_landmarks.csv"
+  diagnostics_dir: "data/processed"

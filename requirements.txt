@@ -3,7 +3,7 @@ geopandas==0.14.4      # Geospatial data (maps, locations)
 shapely==2.0.6         # Geometry ops
 scikit-learn==1.5.1    # ML tools (scaling, clustering)
 xgboost==2.1.1         # ML model for scoring
-scipy==1.14.1          # Stats/math
+scipy==1.13.1          # Stats/math
 matplotlib==3.9.2      # Plots for validation
 pyyaml==6.0.2          # YAML config loading
 pytest==8.3.2          # Testing
@@ -11,3 +11,5 @@ logging                # Built-in, no need to install
 numpy==1.26.4          # Arrays/math (often comes with pandas)
 numba
 pyarrow
+tqdm # Progress Bar
+seabornrequests

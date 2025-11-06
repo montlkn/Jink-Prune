@@ -2,60 +2,122 @@ import logging
 import pandas as pd
 import geopandas as gpd
 import numpy as np
+import os
 from sklearn.neighbors import NearestNeighbors
-from sodapy import Socrata
-import requests  # Added to handle HTTPError
+import shapely.wkt as wkt
 
 logger = logging.getLogger(__name__)
 
-def integrate_pedestrians(gdf: gpd.GeoDataFrame, api_token: str = '4DErAvPKn7ZEoHcK4cUMXJUcN') -> gpd.GeoDataFrame:
-    """Integrate pedestrian traffic data from NYC Open Data into landmark GeoDataFrame."""
-    try:
-        # Connect to NYC Open Data API with provided token
-        client = Socrata('data.cityofnewyork.us', api_token)
-        query = "SELECT x_sp, y_sp, ped_count, observation_date WHERE observation_date >= '2020-01-01' LIMIT 50000"
-        logger.info("Fetching pedestrian data from NYC Open Data API...")
-        ped_data = client.get("cqsj-cfgu", query=query)
-        ped_df = pd.DataFrame.from_records(ped_data)
-        
-        # Validate and clean data
-        if ped_df.empty:
-            logger.warning("No pedestrian data returned from API; using zeros.")
-            gdf['ped_traffic_mean'] = 0
-        else:
-            ped_df = ped_df.dropna(subset=['x_sp', 'y_sp', 'ped_count'])
-            ped_df['x_sp'] = pd.to_numeric(ped_df['x_sp'], errors='coerce')
-            ped_df['y_sp'] = pd.to_numeric(ped_df['y_sp'], errors='coerce')
-            ped_df = ped_df[ped_df['x_sp'].notna() & ped_df['y_sp'].notna()]
-            ped_gdf = gpd.GeoDataFrame(ped_df, geometry=gpd.points_from_xy(ped_df['x_sp'], ped_df['y_sp']), crs='EPSG:2263')
-            
-            # Aggregate: Mean ped_count per location
-            recent_ped = ped_gdf.groupby(ped_gdf.geometry).agg({'ped_count': 'mean'}).reset_index()
-            if recent_ped.empty:
-                logger.warning("No valid pedestrian data after aggregation; using zeros.")
-                gdf['ped_traffic_mean'] = 0
-            else:
-                # Spatial join: Nearest ped location to each landmark
-                coords_land = np.column_stack((gdf.geometry.centroid.x, gdf.geometry.centroid.y))
-                coords_ped = np.column_stack((recent_ped.geometry.x, recent_ped.geometry.y))
-                nn = NearestNeighbors(n_neighbors=1).fit(coords_ped)
-                distances, indices = nn.kneighbors(coords_land)
-                gdf['ped_traffic_mean'] = recent_ped.iloc[indices.flatten()]['ped_count'].values
-        
-        # Normalize ped traffic (0-100 scale, handle zero max)
-        max_traffic = gdf['ped_traffic_mean'].max()
-        if max_traffic > 0:
-            gdf['ped_traffic_norm'] = np.log1p(gdf['ped_traffic_mean']) / np.log1p(max_traffic) * 100
-        else:
-            gdf['ped_traffic_norm'] = 0  # Fallback if no traffic data
-        logger.info(f"Integrated ped traffic: Mean {gdf['ped_traffic_norm'].mean():.1f}, Max {max_traffic:.0f}")
+def integrate_pedestrians(gdf: gpd.GeoDataFrame, config: dict, api_token: str = None) -> gpd.GeoDataFrame:
+    """Integrate pedestrian traffic data from local CSV file."""
     
-    except requests.exceptions.HTTPError as e:
-        logger.error(f"API request failed: {str(e)}. Using default pedestrian traffic values.")
+    pedestrian_file = config['data_paths']['pedestrians']
+    
+    if not os.path.exists(pedestrian_file):
+        logger.warning(f"Pedestrian file not found at {pedestrian_file}. Using default values.")
         gdf['ped_traffic_mean'] = 0
         gdf['ped_traffic_norm'] = 0
+        return gdf
+    
+    try:
+        logger.info(f"Loading pedestrian data from {pedestrian_file}")
+        ped_df = pd.read_csv(pedestrian_file, low_memory=False)
+        
+        logger.info(f"Loaded {len(ped_df)} pedestrian records")
+        logger.info(f"Columns: {list(ped_df.columns[:20])}...")
+        
+        if 'the_geom' in ped_df.columns:
+            ped_df = ped_df.dropna(subset=['the_geom'])
+            logger.info(f"Parsing {len(ped_df)} geometries...")
+            
+            def safe_parse_geometry(geom_str):
+                try:
+                    return wkt.loads(geom_str) if isinstance(geom_str, str) else None
+                except:
+                    return None
+            
+            ped_df['geometry'] = ped_df['the_geom'].apply(safe_parse_geometry)
+            ped_df = ped_df[ped_df['geometry'].notna()]
+            logger.info(f"Successfully parsed {len(ped_df)} geometries")
+        else:
+            logger.warning("No 'the_geom' column found in pedestrian data")
+            gdf['ped_traffic_mean'] = 0
+            gdf['ped_traffic_norm'] = 0
+            return gdf
+        
+        recent_years = config['pedestrian']['recent_years']
+        temporal_periods = config['pedestrian']['temporal_periods']
+        temporal_cols = [col for col in ped_df.columns 
+                        if any(year in col for year in recent_years) 
+                        and any(period in col for period in temporal_periods)]
+        
+        logger.info(f"Found {len(temporal_cols)} temporal columns")
+        
+        if not temporal_cols:
+            logger.warning("No temporal count columns found")
+            gdf['ped_traffic_mean'] = 0
+            gdf['ped_traffic_norm'] = 0
+            return gdf
+        
+        recent_cols = [col for col in temporal_cols 
+                      if any(year in col for year in recent_years)]
+        if not recent_cols:
+            fallback = config['pedestrian']['fallback_columns']
+            recent_cols = temporal_cols[-fallback:]
+        
+        logger.info(f"Using {len(recent_cols)} recent columns: {recent_cols[:5]}...")
+        
+        total_counts = []
+        max_cols = config['pedestrian']['max_columns_to_use']
+        for col in recent_cols[:max_cols]:
+            if col in ped_df.columns:
+                numeric_col = pd.to_numeric(ped_df[col], errors='coerce').fillna(0)
+                total_counts.append(numeric_col)
+        
+        if total_counts:
+            ped_df['total_ped_count'] = pd.concat(total_counts, axis=1).sum(axis=1)
+        else:
+            logger.warning("No valid numeric columns found")
+            gdf['ped_traffic_mean'] = 0
+            gdf['ped_traffic_norm'] = 0
+            return gdf
+        
+        ped_df = ped_df[ped_df['total_ped_count'] > 0]
+        logger.info(f"Found {len(ped_df)} locations with pedestrian counts > 0")
+        
+        if len(ped_df) == 0:
+            logger.warning("No locations with positive pedestrian counts")
+            gdf['ped_traffic_mean'] = 0
+            gdf['ped_traffic_norm'] = 0
+            return gdf
+        
+        ped_gdf = gpd.GeoDataFrame(ped_df, geometry='geometry', crs='EPSG:2263')
+        
+        logger.info("Performing spatial matching...")
+        ped_centroids = ped_gdf.geometry.centroid
+        coords_land = np.column_stack((gdf.geometry.centroid.x, gdf.geometry.centroid.y))
+        coords_ped = np.column_stack((ped_centroids.x, ped_centroids.y))
+        
+        nn = NearestNeighbors(n_neighbors=1).fit(coords_ped)
+        distances, indices = nn.kneighbors(coords_land)
+        
+        gdf['ped_traffic_mean'] = ped_gdf.iloc[indices.flatten()]['total_ped_count'].values
+        
+        normalization_scale = config['pedestrian']['normalization_scale']
+        max_traffic = gdf['ped_traffic_mean'].max()
+        if max_traffic > 0:
+            gdf['ped_traffic_norm'] = np.log1p(gdf['ped_traffic_mean']) / np.log1p(max_traffic) * normalization_scale
+        else:
+            gdf['ped_traffic_norm'] = 0
+        
+        high_traffic_threshold = config['pedestrian']['high_traffic_threshold']
+        logger.info(f"Pedestrian integration complete:")
+        logger.info(f"  Mean traffic: {gdf['ped_traffic_norm'].mean():.1f}")
+        logger.info(f"  Max traffic: {gdf['ped_traffic_norm'].max():.1f}")
+        logger.info(f"  High traffic locations (>{high_traffic_threshold}): {(gdf['ped_traffic_norm'] > high_traffic_threshold).sum()}")
+        
     except Exception as e:
-        logger.error(f"Unexpected error in pedestrian integration: {str(e)}. Using default pedestrian traffic values.")
+        logger.error(f"Error in pedestrian integration: {str(e)}. Using default values.")
         gdf['ped_traffic_mean'] = 0
         gdf['ped_traffic_norm'] = 0
     

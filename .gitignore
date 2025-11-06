@@ -1,4 +1,15 @@
+jink_venv
 venv/
-data/raw/*
+env/
+ENV/
+.venv/
+data/raw
+data/processed.zip
 __pycache__/
 *.pyc
+.DS_Store
+/data/Centerline_20251105
+/data/nyc_mappluto_25v2_1_arc_shp
+/data/06_names_enriched.csv
+/data/Bi-Annual_Pedestrian_Counts_20251105.csv
+/data/Individual_Landmark_and_Historic_District_Building_Database_20250918.csv
